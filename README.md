@@ -55,8 +55,8 @@ Agent Guild is a Claude Code mod, so it runs wherever Claude Code runs:
    ```
 
 2. In the Desktop app, open a local session in the **Code** tab.
-3. Click **+** next to the prompt box and select **Add plugins**. If the menu shows **Plugins** instead, select **Plugins**, then **Browse plugins**.
-4. Select **agent-guild** and choose where to install it (your user account is the usual choice).
+3. Click **+** next to the prompt box and select **Plugins > Manage plugins**.
+4. Find **agent-guild** under **Other plugins** and click **Enable**.
 
 ### Claude Code CLI
 
@@ -75,7 +75,7 @@ Type `/plugins` in the Claude Code panel, add `gonzalozunino/agent-guild` on the
 
 Agent Guild installs turned off, because it watches every tool call and you should get to decide that. Turn it on in any of these places:
 
-- **Desktop**: click **+** next to the prompt box, then **Plugins > Manage plugins**.
+- **Desktop**: click **+** next to the prompt box, select **Plugins > Manage plugins**, find **agent-guild** under **Other plugins** and click **Enable**.
 - **CLI**: open `/plugin`, go to the **Installed** tab and enable **agent-guild**.
 - **Shell**: `claude plugin enable agent-guild@agent-guild`
 
