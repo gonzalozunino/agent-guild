@@ -1,0 +1,13 @@
+{
+  "name": "agent-guild",
+  "private": true,
+  "type": "module",
+  "description": "Claude Code plugin: a live pixel-art pane of the orchestrator, its subagents and Project threads.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"dev/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

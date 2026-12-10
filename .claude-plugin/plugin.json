@@ -1,0 +1,33 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+    "name": "agent-guild",
+    "displayName": "Agent Guild",
+    "icon": "./.claude-plugin/icon.png",
+    "description": "Draws a live pixel-art graph of the orchestrator, the subagents it delegates to and the Project threads it starts, in a Claude Code pane. Ships a hooks module that observes tool calls without changing them, so it installs disabled.",
+    "version": "0.3.2",
+    "author": {
+        "name": "Gonzalo Zunino",
+        "url": "https://github.com/gonzalozunino"
+    },
+    "homepage": "https://github.com/gonzalozunino/agent-guild",
+    "repository": "https://github.com/gonzalozunino/agent-guild",
+    "license": "MIT",
+    "keywords": [
+        "agent-threads",
+        "subagents",
+        "monitoring",
+        "visualization",
+        "pixel-art",
+        "mod"
+    ],
+    "defaultEnabled": false,
+    "userConfig": {
+        "language": {
+            "type": "string",
+            "title": "Interface language",
+            "description": "en for English, es for Spanish",
+            "default": "en",
+            "required": false
+        }
+    }
+}
