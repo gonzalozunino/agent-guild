@@ -15,6 +15,7 @@ Agent Guild turns the agents working for you in Claude Code into a live pixel-ar
   - [Claude Code CLI](#claude-code-cli)
   - [VS Code](#vs-code)
   - [Turn it on](#turn-it-on)
+- [Project threads (experimental)](#project-threads-experimental)
 - [The Basic Workflow](#the-basic-workflow)
 - [When Something Goes Wrong](#when-something-goes-wrong)
 - [Community](#community)
@@ -64,7 +65,7 @@ Register the marketplace, then install:
 
 ```bash
 claude plugin marketplace add gonzalozunino/agent-guild
-claude plugin install agent-guild@agent-guild
+claude plugin install agent-guild@agent-guild-marketplace
 ```
 
 ### VS Code
@@ -77,9 +78,17 @@ Agent Guild installs turned off, because it watches every tool call and you shou
 
 - **Desktop**: click **+** next to the prompt box, select **Plugins > Manage plugins**, find **agent-guild** under **Other plugins** and click **Enable**.
 - **CLI**: open `/plugin`, go to the **Installed** tab and enable **agent-guild**.
-- **Shell**: `claude plugin enable agent-guild@agent-guild`
+- **Shell**: `claude plugin enable agent-guild@agent-guild-marketplace`
 
 The interface is in English. To switch to Spanish, open **agent-guild** on the **Installed** tab of `/plugin`, choose **Configure options** and set the language to `es`.
+
+## Project threads (experimental)
+
+Subagents come from Claude Code's documented events and work wherever Agent Guild runs. Project threads don't: they are followed through the Claude Desktop session tools a Project coordinator uses to start and follow its threads (the `mcp__ccd_session__*` tools, such as `start_session`). Those tools and their result text are not part of the documented mods API, so this part is **experimental**:
+
+- Threads only appear in a Project coordinator in the Claude Desktop app, where those session tools are available. In the CLI and VS Code you'll see subagents only.
+- Agent Guild reads the thread id from the result of `start_session`, and a thread's status from the coordinator's notices that name that id. A thread shows as working until the coordinator is told it finished.
+- A Desktop update that renames those tools or changes their text can stop threads from appearing, with no error. Subagents keep working. `/agent-guild-debug` shows what was read, and [MAINTAINERS.md](MAINTAINERS.md) explains how to adapt.
 
 ## The Basic Workflow
 
@@ -97,7 +106,7 @@ The pane draws in the Desktop app's Code tab and in VS Code. In the terminal the
 
 If the pane doesn't open, check that the plugin is enabled in `/plugin` and that your Claude Code version is recent enough.
 
-If subagents show up but Project threads don't, run `/agent-guild-debug`. It prints the thread ids and status words the plugin picked up, without any of the surrounding text, which is exactly what an issue report needs.
+If subagents show up but Project threads don't, remember that following threads is [experimental](#project-threads-experimental) and depends on Desktop's session tools. Run `/agent-guild-debug`. It prints the thread ids and status words the plugin picked up, without any of the surrounding text, which is exactly what an issue report needs.
 
 ## Community
 
@@ -120,7 +129,7 @@ If subagents show up but Project threads don't, run `/agent-guild-debug`. It pri
 **Commands**
 
 - **`/agent-guild`** - Open the pane.
-- **`/agent-guild-debug`** - Show the thread ids and status words read from thread notices.
+- **`/agent-guild-debug`** - Show the thread ids and status words read from thread notices (experimental).
 
 ## Philosophy
 
@@ -141,7 +150,16 @@ If subagents show up but Project threads don't, run `/agent-guild-debug`. It pri
 
 ## Updating
 
-Third-party marketplaces don't auto-update by default. Run `claude plugin update agent-guild@agent-guild`, or turn on auto-update for the `agent-guild` marketplace in the **Marketplaces** tab of `/plugin`.
+If you installed an earlier version as `agent-guild@agent-guild`, the marketplace has since been renamed to `agent-guild-marketplace`. Reinstall once:
+
+```bash
+claude plugin uninstall agent-guild@agent-guild
+claude plugin marketplace remove agent-guild
+claude plugin marketplace add gonzalozunino/agent-guild
+claude plugin install agent-guild@agent-guild-marketplace
+```
+
+Third-party marketplaces don't auto-update by default. Run `claude plugin update agent-guild@agent-guild-marketplace`, or turn on auto-update for the `agent-guild-marketplace` marketplace in the **Marketplaces** tab of `/plugin`.
 
 ## How it was made
 
@@ -153,4 +171,4 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 ## Privacy
 
-Agent Guild makes no network calls and starts no processes. It reads tool names, ids, each call's short description, a subagent's task, model and final summary, and thread names. It never reads file paths or commands. To follow Project threads, it scans turn text and thread tool calls for thread ids and keeps only those ids and their status. Everything stays in memory and shows only in your pane; the only thing saved is your aliases, on your machine.
+Agent Guild makes no network calls and starts no processes. It reads tool names, ids, each call's short description, a subagent's task, model and final summary, and thread names. It keeps the most recent agents and threads and the most recent aliases, so memory stays bounded in long sessions, and it stops redrawing once you close the pane. It never reads file paths or commands. To follow Project threads, it scans turn text and thread tool calls for thread ids and keeps only those ids and their status. Everything stays in memory and shows only in your pane; the only thing saved is your aliases, on your machine.

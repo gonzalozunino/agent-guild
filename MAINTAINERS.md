@@ -35,6 +35,11 @@ To see what the tools look like now, load a small debug mod that logs `tool.call
 - A thread waiting on the user also reads as done when its notice says `idle`.
 - Where the built-in mods guard loads, `classic.SessionStart` hooks don't run, so `/clear` does
   not empty the graph.
+- The mods API gives no event when a pane closes. A redraw that gets no render for five
+  seconds (`CLOSED_AFTER_MS` in `register.js`) marks the pane closed, so the clock stops
+  redrawing it; the next render marks it open again.
+- Only the newest `MAX_KEPT` agents and threads and `MAX_ALIASES` aliases are kept; the
+  oldest finished agents and threads go first.
 - A subagent with no activity for twenty seconds shows as idle, so one long tool call can
   show a working subagent as idle until its next event.
 
