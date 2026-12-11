@@ -22,6 +22,15 @@ const MAX_NODES = 6
 const MAX_STEPS = 6
 const TICK_MS = 500
 const DEBUG_KEEP = 5
+// Memory stays bounded however long the session runs: the oldest finished agents and
+// threads are dropped first, and only the most recent aliases are kept
+const MAX_KEPT = 40
+const MAX_PENDING = 20
+const MAX_ALIASES = 60
+// The host stops rendering a pane once it is closed. If a redraw asked for this long ago
+// got no render, the pane counts as closed and the clock stops redrawing it; the next
+// render (the pane shown again, or /agent-guild) turns it back on.
+const CLOSED_AFTER_MS = 5000
 
 // A host call that takes longer than this is given up on, so a hook never waits on it forever
 const HOST_TIMEOUT_MS = 1500
@@ -44,6 +53,25 @@ async function settle(call, fallback) {
 // Asks for a redraw without ever letting a failure reach the event chain
 function redraw($) {
   try { $.ui.invalidate('ui.render') } catch (err) { /* drawing is best effort */ }
+}
+
+// Redraws the pane only while it is open, and notices when it was closed
+let lastRenderAt = 0
+let redrawAskedAt = 0
+function redrawIfOpen($, now) {
+  if (!paneOpen) return
+  if (redrawAskedAt > lastRenderAt && now - redrawAskedAt > CLOSED_AFTER_MS) {
+    paneOpen = false
+    redrawAskedAt = 0
+    return
+  }
+  if (redrawAskedAt <= lastRenderAt) redrawAskedAt = now
+  redraw($)
+}
+
+// Keeps a Map to its newest `max` entries (Maps iterate oldest first)
+function trimMap(map, max) {
+  while (map.size > max) map.delete(map.keys().next().value)
 }
 // Desktop reports the pane in columns and rows of its code font. These turn them into CSS
 // pixels; they err small, so the drawing never runs past the pane and starts to scroll.
@@ -219,13 +247,28 @@ function elapsed(ms) {
 
 // --- Bookkeeping. None of these call the mods API, and none of them throw past a hook.
 
+// Drops the oldest finished nodes first, then the oldest of any kind, down to MAX_KEPT
+function trimNodes() {
+  if (nodes.size <= MAX_KEPT) return
+  for (const [key, node] of nodes) {
+    if (nodes.size <= MAX_KEPT) return
+    if (node.finished) nodes.delete(key)
+  }
+  trimMap(nodes, MAX_KEPT)
+}
+
+function addNode(node) {
+  nodes.set(node.key, node)
+  trimNodes()
+}
+
 function agentNode(agentId, now) {
   const key = 'agent:' + agentId
   let node = nodes.get(key)
   if (!node) {
     const h = nextHero()
     node = { key, kind: 'agent', id: agentId, name: friendlyName(h), hero: h.hero, task: '', model: '', type: '', createdAt: now, lastAt: now, endedAt: 0, events: 0, finished: null, steps: [], summary: '' }
-    nodes.set(key, node)
+    addNode(node)
   }
   return node
 }
@@ -274,8 +317,10 @@ function noteToolCall(e, tool, now) {
   }
   if (tool === 'Agent') {
     pendingAgents.set(e.tool_use_id, { task: short(e.description, 120), model: short(e.model, 40), type: short(e.subagent_type, 40) })
+    trimMap(pendingAgents, MAX_PENDING)
   } else if (tool === START_SESSION_TOOL) {
     pendingThreads.set(e.tool_use_id, threadFromCall(e))
+    trimMap(pendingThreads, MAX_PENDING)
   } else if (isSendToSessionTool(tool)) {
     for (const id of sessionIdsIn(e)) {
       const node = nodes.get('thread:' + id)
@@ -305,7 +350,7 @@ function noteToolResult(e, tool, result, now) {
     if (!id) return
     const key = 'thread:' + id
     if (!nodes.has(key)) {
-      nodes.set(key, { key, kind: 'thread', id, name: info.name, hero: nextHero().hero, task: info.task, model: info.model, type: '', createdAt: now, lastAt: now, endedAt: 0, events: 0, finished: null, steps: [], summary: '' })
+      addNode({ key, kind: 'thread', id, name: info.name, hero: nextHero().hero, task: info.task, model: info.model, type: '', createdAt: now, lastAt: now, endedAt: 0, events: 0, finished: null, steps: [], summary: '' })
     }
   }
 }
@@ -430,9 +475,25 @@ async function loadAliases($) {
   const missing = {}
   const saved = await settle(() => $.store.get('aliases'), missing)
   if (saved === missing) return false
-  aliases = { ...(saved && typeof saved === 'object' ? saved : {}), ...aliases }
+  aliases = trimAliases({ ...(saved && typeof saved === 'object' ? saved : {}), ...aliases })
   aliasesLoaded = true
   return true
+}
+
+// Keeps the newest MAX_ALIASES aliases (objects keep string keys in insertion order)
+function trimAliases(all) {
+  const keys = Object.keys(all)
+  const kept = {}
+  for (const key of keys.slice(Math.max(0, keys.length - MAX_ALIASES))) {
+    if (typeof all[key] === 'string') kept[key] = all[key]
+  }
+  return kept
+}
+
+function setAlias(key, value) {
+  delete aliases[key]
+  if (value) aliases[key] = value
+  aliases = trimAliases(aliases)
 }
 
 async function saveAliases($) {
@@ -453,10 +514,11 @@ export function register(on, options) {
     ])
     try {
       $.clock.every(TICK_MS, () => {
-        frame += 1
         if (!paneOpen) return
+        frame += 1
         // Animate while something works; otherwise refresh every few seconds for the idle state
-        if (hasActive(Date.now()) || frame % 4 === 0) redraw($)
+        const now = Date.now()
+        if (hasActive(now) || frame % 4 === 0) redrawIfOpen($, now)
       })
     } catch (err) { /* no animation; the pane still redraws on events */ }
     return next(e)
@@ -476,13 +538,13 @@ export function register(on, options) {
 
   on('turn.start', async ($, e, next) => {
     try { noteTurn(e, Date.now()) } catch (err) { /* never block a turn */ }
-    if (paneOpen) redraw($)
+    redrawIfOpen($, Date.now())
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     try { noteTurnEnd(e, Date.now()) } catch (err) { /* observation only */ }
-    if (paneOpen) redraw($)
+    redrawIfOpen($, Date.now())
     return next(e)
   })
 
@@ -496,7 +558,7 @@ export function register(on, options) {
         addAgent(result.agentId, e, result.model, now)
       }
     } catch (err) { /* observation only */ }
-    if (paneOpen) redraw($)
+    redrawIfOpen($, Date.now())
     return result
   })
 
@@ -507,12 +569,12 @@ export function register(on, options) {
     const now = Date.now()
     try { noteToolCall(e, tool, now) } catch (err) { /* observation only */ }
     if (tool !== 'Agent' && tool !== START_SESSION_TOOL) {
-      if (paneOpen) redraw($)
+      redrawIfOpen($, Date.now())
       return next(e)
     }
     const result = await next(e)
     try { noteToolResult(e, tool, result, Date.now()) } catch (err) { /* observation only */ }
-    if (paneOpen) redraw($)
+    redrawIfOpen($, Date.now())
     return result
   })
 
@@ -520,7 +582,8 @@ export function register(on, options) {
     // If the pane can't open, answer with the same information as text
     const res = await settle(() => $.ui.open({ id: PANE, title: t().title, focus: true, closeOnEscape: true }), null)
     paneOpen = Boolean(res && res.isPlaced)
-    if (paneOpen) redraw($)
+    redrawAskedAt = 0
+    redrawIfOpen($, Date.now())
     return paneOpen ? {} : { text: textTree(Date.now()) }
   })
 
@@ -531,6 +594,7 @@ export function register(on, options) {
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e)
     paneOpen = true
+    lastRenderAt = Date.now()
     const ui = $.ui.resolve(e)
     const words = t()
     const now = Date.now()
@@ -590,8 +654,7 @@ export function register(on, options) {
           onSubmit: async (value) => {
             const clean = String(value || '').trim().slice(0, 32)
             const fallback = node.name || node.id
-            if (clean && clean !== fallback) aliases[aliasKey(node)] = clean
-            else delete aliases[aliasKey(node)]
+            setAlias(aliasKey(node), clean && clean !== fallback ? clean : '')
             renamingKey = null
             redraw()
             await saveAliases($)

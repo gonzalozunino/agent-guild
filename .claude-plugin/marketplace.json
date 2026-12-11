@@ -1,6 +1,6 @@
 {
     "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
-    "name": "agent-guild",
+    "name": "agent-guild-marketplace",
     "description": "Agent Guild: a live pixel-art pane of Claude Code's orchestrator, subagents and Project threads.",
     "owner": {
         "name": "Gonzalo Zunino",

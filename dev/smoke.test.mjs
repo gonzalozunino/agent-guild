@@ -189,3 +189,11 @@ test('the graph draws heroes, not spiders, and stays small with a full pane', ()
   assert.notEqual(hero(0, 0, 2, 1, 'working', 0), hero(0, 0, 2, 1, 'working', 1))
   assert.ok(!/opacity="/.test(hero(0, 0, 2, 1, 'done', 1)))
 })
+
+test('session ids need a digit and no underscores after the prefix', () => {
+  assert.deepEqual(sessionIdsIn('session_token_xyz local_storage session_abcdefgh'), [])
+  assert.deepEqual(sessionIdsIn('a session_token_xyz123 b'), [])
+  assert.deepEqual(sessionIdsIn('see session_012ZJvQg4Q7Da1MaqiFi9dGW and local_1b2c3d4e-0000-4a5b-9c8d-123456789abc'),
+    ['session_012ZJvQg4Q7Da1MaqiFi9dGW', 'local_1b2c3d4e-0000-4a5b-9c8d-123456789abc'])
+  assert.deepEqual(sessionIdsIn('mcp__ccd_session__start_session_12345678'), [])
+})

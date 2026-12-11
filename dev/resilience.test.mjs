@@ -101,3 +101,63 @@ test('a failed Agent call marks its subagent as failed', async () => {
   const svg = svgOf(await render(find, $))
   assert.match(svg, /Failed/)
 })
+
+test('a closed pane stops being redrawn, and drawing again turns it back on', async () => {
+  let tick = null
+  let invalidations = 0
+  const { $, find } = engine({ every: (ms, fn) => { tick = fn }, invalidate: () => { invalidations += 1 } })
+  await find('session.start')($, {}, async () => {})
+  await find('command.run', { command: 'agent-guild' })($, {})
+  await render(find, $)
+  const realNow = Date.now
+  let now = realNow()
+  Date.now = () => now
+  try {
+    // The host stops answering redraws: the pane was closed
+    for (let i = 0; i < 40; i += 1) { now += 500; tick() }
+    const afterClose = invalidations
+    for (let i = 0; i < 40; i += 1) { now += 500; tick() }
+    assert.equal(invalidations, afterClose, 'no redraws after the pane is closed')
+    await find('tool.call')($, { tool: 'Read', tool_use_id: 'Z1' }, async () => ({}))
+    assert.equal(invalidations, afterClose, 'events do not redraw a closed pane either')
+    // Shown again: the host renders it, and ticks redraw again
+    await render(find, $)
+    for (let i = 0; i < 8; i += 1) { now += 500; tick() }
+    assert.ok(invalidations > afterClose)
+  } finally {
+    Date.now = realNow
+  }
+})
+
+test('the agent list and the saved aliases stay bounded', async () => {
+  const { $, find, writes } = engine()
+  await find('session.start')($, {}, async () => {})
+  const tc = find('tool.call')
+  for (let i = 0; i < 120; i += 1) {
+    await tc($, { tool: 'Agent', tool_use_id: 'B' + i, description: 'Task ' + i }, async () => ({ result: { agentId: 'b' + i } }))
+    await find('turn.complete')($, { agentId: 'b' + i, reason: 'answer', answer: 'ok' }, async () => undefined)
+  }
+  await tc($, { tool: 'Agent', tool_use_id: 'P0' }, async () => ({}))
+  const text = await find('command.run', { command: 'agent-guild' })({ ...$, ui: { ...$.ui, open: async () => ({ isPlaced: false }) } }, {})
+  assert.match(text.text, /Not shown, older: 3\d\b/)
+})
+
+test('saved aliases stay bounded, keeping the newest', async () => {
+  const old = {}
+  for (let i = 0; i < 200; i += 1) old['agent:old' + i] = 'Old ' + i
+  const { $, find, writes } = engine({ get: async () => old })
+  await find('session.start')($, {}, async () => {})
+  await find('tool.call')($, { tool: 'Agent', tool_use_id: 'N1', description: 'New' }, async () => ({ result: { agentId: 'n1' } }))
+  await find('command.run', { command: 'agent-guild' })($, {})
+  let tree = await render(find, $)
+  tree.filter((n) => n.type === 'Button' && /^▸ /.test(n.props.label)).pop().props.onPress()
+  tree = await render(find, $)
+  tree.find((n) => n.type === 'Button' && n.props.label === '✎').props.onPress()
+  tree = await render(find, $)
+  await tree.find((n) => n.type === 'Input').props.onSubmit('Newest')
+  const saved = writes[writes.length - 1][1]
+  assert.equal(saved['agent:n1'], 'Newest')
+  assert.equal(saved['agent:old199'], 'Old 199')
+  assert.ok(!('agent:old0' in saved))
+  assert.ok(Object.keys(saved).length <= 60, 'aliases kept: ' + Object.keys(saved).length)
+})

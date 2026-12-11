@@ -17,7 +17,9 @@ export function isSendToSessionTool(tool) {
   return isSessionTool(tool) && tool !== START_SESSION_TOOL && /send|message|resume|reply/i.test(tool)
 }
 
-const SESSION_ID_RE = /\b(?:local|session)_[0-9a-zA-Z_-]{6,}\b/g
+// A Desktop session id: `local_` or `session_` and one token of letters, digits and dashes
+// that has at least one digit, so words like `session_token_xyz` or `local_storage` are not ids
+const SESSION_ID_RE = /\b(?:local|session)_(?=[0-9a-zA-Z-]*[0-9])[0-9a-zA-Z-]{6,}\b/g
 
 // Every session id found in any string inside `value`, searched a few levels deep
 export function sessionIdsIn(value) {
